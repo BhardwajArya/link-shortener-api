@@ -4,7 +4,9 @@ const redis = require('./redis');
 const authRoutes = require('./routes/auth');
 const linkRoutes = require('./routes/links');
 const redirectRoutes = require('./routes/redirect');
+const rateLimit = require('./middleware/rateLimit');
 const errorHandler = require('./middleware/errorHandler');
+const { RATE_LIMIT_AUTH } = require('./config');
 
 const app = express();
 app.use(express.json());
@@ -26,7 +28,7 @@ app.get('/health', async (req, res) => {
   res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', ...health });
 });
 
-app.use('/auth', authRoutes);
+app.use('/auth', rateLimit({ name: 'auth', limit: RATE_LIMIT_AUTH }), authRoutes);
 app.use('/links', linkRoutes);
 app.use('/', redirectRoutes); // must stay last: /:code matches any path
 
