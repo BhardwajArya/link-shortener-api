@@ -2,6 +2,8 @@ const express = require('express');
 const pool = require('./db');
 const redis = require('./redis');
 const authRoutes = require('./routes/auth');
+const linkRoutes = require('./routes/links');
+const redirectRoutes = require('./routes/redirect');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -25,6 +27,8 @@ app.get('/health', async (req, res) => {
 });
 
 app.use('/auth', authRoutes);
+app.use('/links', linkRoutes);
+app.use('/', redirectRoutes); // must stay last: /:code matches any path
 
 app.use(errorHandler);
 
