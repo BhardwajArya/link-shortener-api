@@ -1,0 +1,23 @@
+const express = require('express');
+const pool = require('./db');
+const redis = require('./redis');
+
+const app = express();
+app.use(express.json());
+
+app.get('/health', async(req, res) =>{
+    const health = {postgres: 'down', redis: 'down'};
+    try{
+        await pool.query('SELECT 1');
+        health.postgres = 'up';
+    } catch(err){}
+    try{
+        await redis.ping();
+        health.redis = 'up';
+    } catch(err) {}
+
+    const ok = health.postgres === 'up' && health.redis === 'up';
+    res.status(ok ? 200 : 503).json({status: ok? 'ok' : 'degraded', ...health});
+});
+
+module.exports = app;
