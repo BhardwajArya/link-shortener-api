@@ -9,6 +9,11 @@ const errorHandler = require('./middleware/errorHandler');
 const { RATE_LIMIT_AUTH } = require('./config');
 
 const app = express();
+
+// number of proxies in front of the app (0 locally, 1 on Render/Railway).
+// Never trust X-Forwarded-For blindly: clients can fake it to dodge rate limits.
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
+
 app.use(express.json());
 
 app.get('/health', async (req, res) => {

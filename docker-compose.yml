@@ -6,7 +6,34 @@ services:
       POSTGRES_DB: shortener
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shortener"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
   redis:
     image: redis:7
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:pass@db:5432/shortener
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-compose-demo-secret
+      IP_HASH_SECRET: local-compose-demo-ip-secret
+      BASE_URL: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
