@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { createLink, listByUser, deleteOwned } = require('../services/linkService');
+const { createLink, listByUser, deleteOwned, getStats } = require('../services/linkService');
 const { BASE_URL } = require('../config');
 
 const router = express.Router();
@@ -92,6 +92,29 @@ router.delete('/:code', auth, async (req, res) => {
   // 404 for both "doesn't exist" and "not yours", so ownership of codes isn't revealed
   if (!deleted) return res.status(404).json({ error: 'Link not found' });
   res.status(204).end();
+});
+
+
+const statsQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(30),
+});
+
+router.get('/:code/stats', auth, async (req, res) => {
+  const parsed = statsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid days parameter' });
+  }
+
+  const stats = await getStats(req.params.code, req.user.id, parsed.data.days);
+  // 404 for missing or not yours, same as delete
+  if (!stats) return res.status(404).json({ error: 'Link not found' });
+
+  res.json({
+    code: req.params.code,
+    days: parsed.data.days,
+    totalClicks: stats.totalClicks,
+    clicksPerDay: stats.perDay,
+  });
 });
 
 module.exports = router;

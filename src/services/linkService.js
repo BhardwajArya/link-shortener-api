@@ -81,4 +81,31 @@ async function deleteOwned(code, userId) {
   return rowCount > 0;
 }
 
-module.exports = { createLink, findByCode, listByUser, deleteOwned };
+
+// returns null if the link doesn't exist or isn't owned by userId
+async function getStats(code, userId, days) {
+  const link = await pool.query(
+    'SELECT id FROM links WHERE code = $1 AND user_id = $2',
+    [code, userId]
+  );
+  if (!link.rows[0]) return null;
+  const linkId = link.rows[0].id;
+
+  const [total, perDay] = await Promise.all([
+    pool.query('SELECT count(*)::int AS n FROM clicks WHERE link_id = $1', [linkId]),
+    pool.query(
+      `SELECT to_char(clicked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+              count(*)::int AS clicks
+       FROM clicks
+       WHERE link_id = $1
+         AND clicked_at >= now() - make_interval(days => $2::int)
+       GROUP BY day
+       ORDER BY day`,
+      [linkId, days]
+    ),
+  ]);
+
+  return { totalClicks: total.rows[0].n, perDay: perDay.rows };
+}
+
+module.exports = { createLink, findByCode, listByUser, deleteOwned, getStats };
