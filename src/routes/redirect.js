@@ -1,17 +1,20 @@
 const express = require('express');
-const { findByCode } = require('../services/linkService');
+const { resolveLink } = require('../services/linkService');
 
 const router = express.Router();
 
 router.get('/:code', async (req, res) => {
-  const link = await findByCode(req.params.code);
+  const result = await resolveLink(req.params.code);
+  res.set('X-Cache', result.source); // HIT or MISS, handy for testing
 
-  if (!link) return res.status(404).json({ error: 'Link not found' });
-  if (link.expires_at && link.expires_at < new Date()) {
+  if (result.status === 'notfound') {
+    return res.status(404).json({ error: 'Link not found' });
+  }
+  if (result.status === 'expired') {
     return res.status(410).json({ error: 'Link expired' });
   }
 
-  res.redirect(302, link.original_url);
+  res.redirect(302, result.link.originalUrl);
 });
 
 module.exports = router;
