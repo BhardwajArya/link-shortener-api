@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { createLink } = require('../services/linkService');
+const { createLink, listByUser, deleteOwned } = require('../services/linkService');
 const { BASE_URL } = require('../config');
 
 const router = express.Router();
@@ -37,6 +37,11 @@ const createLinkSchema = z.object({
     .optional(),
 });
 
+const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 router.post('/', auth, validate(createLinkSchema), async (req, res) => {
   try {
     const link = await createLink({
@@ -57,6 +62,36 @@ router.post('/', auth, validate(createLinkSchema), async (req, res) => {
     }
     throw err;
   }
+});
+
+router.get('/', auth, async (req, res) => {
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid pagination parameters' });
+  }
+  const { page, limit } = parsed.data;
+
+  const { rows, total } = await listByUser(req.user.id, page, limit);
+  res.json({
+    page,
+    limit,
+    total,
+    totalPages: Math.ceil(total / limit),
+    items: rows.map((r) => ({
+      code: r.code,
+      shortUrl: `${BASE_URL}/${r.code}`,
+      originalUrl: r.original_url,
+      expiresAt: r.expires_at,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+router.delete('/:code', auth, async (req, res) => {
+  const deleted = await deleteOwned(req.params.code, req.user.id);
+  // 404 for both "doesn't exist" and "not yours", so ownership of codes isn't revealed
+  if (!deleted) return res.status(404).json({ error: 'Link not found' });
+  res.status(204).end();
 });
 
 module.exports = router;

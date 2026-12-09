@@ -56,4 +56,29 @@ async function findByCode(code) {
   return rows[0] || null;
 }
 
-module.exports = { createLink, findByCode };
+async function listByUser(userId, page, limit) {
+  const offset = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    pool.query(
+      `SELECT code, original_url, expires_at, created_at
+       FROM links
+       WHERE user_id = $1
+       ORDER BY created_at DESC, id DESC
+       LIMIT $2 OFFSET $3`,
+      [userId, limit, offset]
+    ),
+    pool.query('SELECT count(*)::int AS n FROM links WHERE user_id = $1', [userId]),
+  ]);
+  return { rows: items.rows, total: total.rows[0].n };
+}
+
+// ownership is enforced inside the query itself
+async function deleteOwned(code, userId) {
+  const { rowCount } = await pool.query(
+    'DELETE FROM links WHERE code = $1 AND user_id = $2',
+    [code, userId]
+  );
+  return rowCount > 0;
+}
+
+module.exports = { createLink, findByCode, listByUser, deleteOwned };
