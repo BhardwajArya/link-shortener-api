@@ -1,5 +1,6 @@
 const express = require('express');
 const { resolveLink } = require('../services/linkService');
+const { logClick } = require('../services/clickService');
 
 const router = express.Router();
 
@@ -13,6 +14,13 @@ router.get('/:code', async (req, res) => {
   if (result.status === 'expired') {
     return res.status(410).json({ error: 'Link expired' });
   }
+
+  // deliberately NOT awaited: the redirect must not wait on the insert
+  logClick({
+    linkId: result.link.id,
+    userAgent: req.get('user-agent'),
+    ip: req.ip,
+  });
 
   res.redirect(302, result.link.originalUrl);
 });
