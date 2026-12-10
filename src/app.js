@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const pool = require('./db');
 const redis = require('./redis');
@@ -15,6 +16,14 @@ const app = express();
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 
 app.use(express.json());
+
+// landing page for the home URL, so visitors don't see "Cannot GET /"
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+});
+
+// browsers ask for this automatically; answer it here so it never reaches /:code
+app.get('/favicon.ico', (req, res) => res.status(204).end());
 
 app.get('/health', async (req, res) => {
   const health = { postgres: 'down', redis: 'down' };

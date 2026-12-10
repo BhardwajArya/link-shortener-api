@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link Shortener API</title>
+<style>
+  :root{--bg:#fff;--fg:#1f2933;--muted:#52606d;--card:#f5f7fa;--line:#d9e2ec;--accent:#2563eb;--btn-fg:#fff;--ok:#0f766e;--bad:#b91c1c}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f141a;--fg:#e6edf3;--muted:#9aa7b4;--card:#161d26;--line:#263241;--accent:#6ea8fe;--btn-fg:#0b1220;--ok:#3ddbb8;--bad:#ff8a8a}}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+  main{max-width:760px;margin:0 auto;padding:40px 20px 64px}
+  h1{font-size:2rem;margin:0 0 6px}
+  h2{font-size:1.1rem;margin:32px 0 10px}
+  p{margin:0 0 12px;color:var(--muted)}
+  a{color:var(--accent)}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--card);padding:1px 5px;border-radius:4px}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted)}
+  .badge.ok{color:var(--ok);border-color:var(--ok)}
+  .badge.bad{color:var(--bad);border-color:var(--bad)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+  button{margin-top:14px;padding:9px 16px;border:0;border-radius:6px;background:var(--accent);color:var(--btn-fg);font:inherit;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  .out{margin-top:14px;word-break:break-all;color:var(--fg)}
+  .out.bad{color:var(--bad)}
+  .wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600}
+  .note{font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Link Shortener API</h1>
+  <p>A backend service: it turns long URLs into short links, redirects visitors, and counts clicks. There is no app interface here; programs talk to it with HTTP requests. Below is a small page to try it.</p>
+  <p><span id="status" class="badge">checking status...</span></p>
+
+  <h2>Try it</h2>
+  <form id="form" class="card">
+    <p class="note">Demo only. Enter any email and a password of 8+ characters. If the email is new, an account is created. Please use a throwaway email.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" required maxlength="254" autocomplete="email">
+    <label for="password">Password</label>
+    <input id="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password">
+    <label for="url">Long URL</label>
+    <input id="url" type="url" required maxlength="2048" placeholder="https://example.com/some/long/page">
+    <button id="go" type="submit">Shorten</button>
+    <div id="out" class="out" aria-live="polite"></div>
+  </form>
+  <p class="note">The server runs on a free tier, so the first request after a quiet period can take about a minute.</p>
+
+  <h2>API</h2>
+  <div class="wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+      <tr><td>POST</td><td><code>/auth/register</code>, <code>/auth/login</code></td><td>Create an account or log in; returns a JWT</td></tr>
+      <tr><td>POST</td><td><code>/links</code></td><td>Create a short link (token required)</td></tr>
+      <tr><td>GET</td><td><code>/:code</code></td><td>Redirect to the original URL (302)</td></tr>
+      <tr><td>GET</td><td><code>/links</code></td><td>List your links, paginated</td></tr>
+      <tr><td>GET</td><td><code>/links/:code/stats</code></td><td>Total clicks and clicks per day (owner only)</td></tr>
+      <tr><td>DELETE</td><td><code>/links/:code</code></td><td>Delete a link (owner only)</td></tr>
+      <tr><td>GET</td><td><code>/health</code></td><td>Checks Postgres and Redis</td></tr>
+    </table>
+  </div>
+  <p style="margin-top:16px">Source code and design notes: <a href="https://github.com/BhardwajArya/link-shortener-api">github.com/BhardwajArya/link-shortener-api</a></p>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  fetch('/health').then(function (r) { return r.json(); }).then(function (h) {
+    var ok = h.status === 'ok';
+    $('status').textContent = ok ? 'API online: Postgres and Redis are up' : 'API degraded';
+    $('status').className = 'badge ' + (ok ? 'ok' : 'bad');
+  }).catch(function () {
+    $('status').textContent = 'API unreachable';
+    $('status').className = 'badge bad';
+  });
+
+  function post(path, body, token) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return fetch(path, { method: 'POST', headers: headers, body: JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { status: res.status, data: data };
+        });
+      });
+  }
+
+  function problem(r) {
+    var d = r.data && r.data.details && r.data.details[0];
+    if (d) return d.field + ': ' + d.message;
+    return (r.data && r.data.error) || ('Request failed (' + r.status + ')');
+  }
+
+  function show(text, bad, href) {
+    var out = $('out');
+    out.className = 'out' + (bad ? ' bad' : '');
+    out.textContent = '';
+    if (href) {
+      var a = document.createElement('a');
+      a.href = href;
+      a.textContent = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      out.appendChild(document.createTextNode('Your short link: '));
+      out.appendChild(a);
+    } else {
+      out.textContent = text;
+    }
+  }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = $('go');
+    btn.disabled = true;
+    show('Working... (the first request can take a minute if the server was asleep)', false);
+    var email = $('email').value.trim();
+    var password = $('password').value;
+    var url = $('url').value.trim();
+
+    post('/auth/login', { email: email, password: password })
+      .then(function (r) {
+        return r.status === 401 ? post('/auth/register', { email: email, password: password }) : r;
+      })
+      .then(function (r) {
+        if (r.status === 409) throw new Error('That email already exists with a different password.');
+        if (r.status === 429) throw new Error('Too many attempts. Wait a minute and try again.');
+        if (!r.data.token) throw new Error(problem(r));
+        return post('/links', { url: url }, r.data.token);
+      })
+      .then(function (r) {
+        if (!r.data.shortUrl) throw new Error(problem(r));
+        show('', false, r.data.shortUrl);
+      })
+      .catch(function (err) { show(err.message || 'Something went wrong.', true); })
+      .then(function () { btn.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

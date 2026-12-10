@@ -1,12 +1,30 @@
 # Link Shortener API
 
-A URL shortener REST API built with Node.js, Express, PostgreSQL and Redis. It has JWT authentication, raw SQL (no ORM), a cache-aside Redis layer for redirects, a hand-written Redis rate limiter, asynchronous click analytics, integration tests, CI and a Docker deployment.
+**A backend service (REST API) that shortens URLs.** You send it a long URL and it returns a short link. When anyone opens the short link, it redirects them to the original and counts the click. Built with Node.js, Express, PostgreSQL and Redis, with JWT authentication, a Redis cache, a custom rate limiter, automated tests, CI and Docker.
 
-**Live demo:** https://link-shortener-api-tmaf.onrender.com (`/health` to check status)
+> This is a backend-only project, so there is no app interface. The live server's home page is a small landing page with a live status check and a try-it form. The full API is documented below.
 
-> The demo runs on Render's free tier. The service sleeps after 15 minutes without traffic, so the first request can take about a minute. The free database also expires 30 days after creation (created December 2026), so the demo may be offline later. Run it locally with the quickstart below.
+**Live server:** https://link-shortener-api-tmaf.onrender.com
 
-## Quickstart
+> The server runs on Render's free tier. It sleeps after 15 minutes without traffic, so the first request can take about a minute. The free database also expires 30 days after creation (created December 2026), so the live server may be offline later. You can always run it locally with the quickstart below.
+
+## Try it in 30 seconds
+
+Open the live server in a browser and use the "Try it" form, or use curl:
+
+```bash
+URL=https://link-shortener-api-tmaf.onrender.com
+
+# create an account (use any email) and keep the token
+TOKEN=$(curl -s -X POST $URL/auth/register -H "Content-Type: application/json" -d '{"email":"you@example.com","password":"password123"}' | sed -E 's/.*"token":"([^"]+)".*/\1/')
+
+# create a short link
+curl -s -X POST $URL/links -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d '{"url":"https://example.com/some/long/page"}'
+```
+
+The response contains a `shortUrl`. Open it in a browser and you are redirected to the original page.
+
+## Quickstart (run it locally)
 
 ```bash
 git clone https://github.com/BhardwajArya/link-shortener-api.git
@@ -35,6 +53,7 @@ npm test
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
+| GET | `/` | no | landing page with live status and a try-it form |
 | POST | `/auth/register`, `/auth/login` | no | bcrypt, returns a JWT (1 hour) |
 | POST | `/links` | yes | body: `url`, optional `alias`, optional `expiresAt` |
 | GET | `/:code` | no | 302 redirect, 404 if missing, 410 if expired |
